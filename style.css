@@ -1,6 +1,6 @@
 /* ==========================================================================
    Cantrell Weather — Canyon Meadows, Calgary
-   High-performance, mobile-first weather design system with Multi-Station Mesh
+   High-performance, mobile-first weather design system with Precipitation Nowcasting
    ========================================================================== */
 
 :root {
@@ -406,7 +406,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 8px 0 16px;
+  padding: 8px 0 12px;
 }
 
 .temp-group {
@@ -495,12 +495,39 @@ body {
   line-height: 1.25;
 }
 
+/* Next Precip Bar */
+.next-precip-bar {
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--accent-cyan);
+  margin-bottom: 14px;
+}
+
+.next-precip-bar.imminent {
+  background: rgba(251, 191, 36, 0.15);
+  border-color: rgba(251, 191, 36, 0.4);
+  color: #fde68a;
+  animation: pulse-border 2s infinite ease-in-out;
+}
+
+@keyframes pulse-border {
+  0%, 100% { border-color: rgba(251, 191, 36, 0.4); }
+  50% { border-color: rgba(251, 191, 36, 0.8); }
+}
+
 /* Current Metric Grid */
 .metric-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 10px;
-  padding: 16px 0 0;
+  padding-top: 14px;
   border-top: 1px solid var(--border-subtle);
 }
 
@@ -571,7 +598,7 @@ body {
 }
 
 /* ==========================================================================
-   Multi-Station Regional Mesh & Front Tracking Section
+   Multi-Station Regional Mesh & Precipitation Nowcast Section
    ========================================================================== */
 .mesh-section {
   background: linear-gradient(160deg, rgba(17, 24, 39, 0.9) 0%, rgba(10, 15, 26, 0.95) 100%);
@@ -787,6 +814,11 @@ body {
   color: var(--text-tertiary);
 }
 
+.stn-precip-active {
+  color: var(--accent-cyan);
+  font-weight: 700;
+}
+
 .stn-node-weight {
   font-size: 0.66rem;
   color: var(--accent-purple);
@@ -844,6 +876,16 @@ body {
   background: var(--bg-active-hour);
   border-color: var(--border-active);
   box-shadow: var(--shadow-glow);
+}
+
+.hourly-item.has-rain {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.1);
+}
+
+.hourly-item.has-snow {
+  border-color: rgba(226, 232, 240, 0.5);
+  background: rgba(241, 245, 249, 0.12);
 }
 
 .hourly-item:hover {

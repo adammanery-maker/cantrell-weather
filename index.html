@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="description" content="Personal high-resolution weather forecast for 723 Cantrell Drive SW, Canyon Meadows, Calgary AB with multi-station triangulation and regional front tracking.">
+  <meta name="description" content="Personal high-resolution weather forecast for 723 Cantrell Drive SW, Canyon Meadows, Calgary AB with multi-station triangulation, real-time precipitation nowcasting, and front tracking.">
   <meta name="theme-color" content="#090e17">
   
   <!-- PWA & Apple Web App Meta -->
@@ -113,6 +113,17 @@
           </div>
         </div>
 
+        <!-- Next Precipitation Event Pill -->
+        <div class="next-precip-bar" id="next-precip-bar">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M20 16.58A5 5 0 0 0 18 7h-1.26A8 8 0 1 0 4 15.25"/>
+            <line x1="8" y1="19" x2="8" y2="21"/>
+            <line x1="12" y1="19" x2="12" y2="21"/>
+            <line x1="16" y1="19" x2="16" y2="21"/>
+          </svg>
+          <span id="next-precip-text">Next Precip: Analyzing 24-hour timeline...</span>
+        </div>
+
         <!-- Metric Grid -->
         <div class="metric-grid">
           <div class="metric-item">
@@ -173,14 +184,14 @@
         </div>
       </section>
 
-      <!-- Multi-Station Regional Mesh & Triangulation Card -->
+      <!-- Multi-Station Regional Mesh & Precipitation Nowcaster Card -->
       <section class="card mesh-section" aria-labelledby="mesh-heading">
         <div class="mesh-header">
           <div class="mesh-title-wrap">
-            <div class="mesh-badge">REGIONAL STATION MESH</div>
-            <h2 class="mesh-heading" id="mesh-heading">Multi-Station Triangulation &amp; Fronts</h2>
+            <div class="mesh-badge">REGIONAL STATION MESH &amp; NOWCAST</div>
+            <h2 class="mesh-heading" id="mesh-heading">Multi-Station Triangulation &amp; Precip Radar</h2>
           </div>
-          <span class="mesh-status-pill" id="mesh-pattern-badge">Analyzing Mesh...</span>
+          <span class="mesh-status-pill" id="mesh-pattern-badge">Synchronizing...</span>
         </div>
 
         <!-- Triangulation Summary Row -->
@@ -193,7 +204,7 @@
             </div>
           </div>
           <div class="tri-metric">
-            <span class="tri-label">Foothills → Plains Gradient</span>
+            <span class="tri-label">Upstream Precip Nowcast</span>
             <div class="tri-val-group">
               <span class="tri-delta" id="tri-gradient">--</span>
               <span class="tri-sub" id="tri-press-gradient">Pressure: --</span>
@@ -201,14 +212,14 @@
           </div>
         </div>
 
-        <!-- Pattern Insight Note -->
+        <!-- Upstream Rain/Snow & Dewpoint Saturation Alert -->
         <div class="pattern-alert" id="pattern-alert-box">
           <svg class="pattern-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="10"></circle>
             <line x1="12" y1="16" x2="12" y2="12"></line>
             <line x1="12" y1="8" x2="12.01" y2="8"></line>
           </svg>
-          <span id="pattern-insight-text">Analyzing live multi-station radar network across Calgary quadrants...</span>
+          <span id="pattern-insight-text">Analyzing live multi-station radar and dew point saturation across Calgary quadrants...</span>
         </div>
 
         <!-- Regional Station Cards Grid -->
