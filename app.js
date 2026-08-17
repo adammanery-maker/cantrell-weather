@@ -1,22 +1,48 @@
 /**
  * Cantrell Weather — Personal Local Weather for Canyon Meadows, Calgary AB
- * Data: ECCC GEM / HRDPS models via Open-Meteo
+ * Data: ECCC GEM / HRDPS models via Open-Meteo & Live ECCC Weather Station Telemetry
  */
 
 (function () {
   'use strict';
 
-  // Fixed Configuration for 723 Cantrell Drive SW
+  // Fixed Default Configuration for 723 Cantrell Drive SW
+  const HOME_LOCATION = {
+    latitude: 50.9426,
+    longitude: -114.0731,
+    name: 'Canyon Meadows, Calgary',
+    address: '723 Cantrell Dr SW (50.9426°N, 114.0731°W)'
+  };
+
   const CONFIG = {
-    LATITUDE: 50.9426,
-    LONGITUDE: -114.0731,
     TIMEZONE: 'America/Edmonton',
-    CACHE_KEY: 'cantrell_weather_data_v1',
+    CACHE_KEY_HOME: 'cantrell_weather_home_v1',
+    CACHE_KEY_GPS: 'cantrell_weather_gps_v1',
     CACHE_TTL_MS: 15 * 60 * 1000, // 15 minutes fresh cache
     AUTO_REFRESH_MS: 20 * 60 * 1000 // 20 minutes auto refresh
   };
 
-  // Weather Code Dictionary & SVG Icons
+  // State
+  const state = {
+    mode: 'home', // 'home' or 'gps'
+    lat: HOME_LOCATION.latitude,
+    lon: HOME_LOCATION.longitude,
+    locName: HOME_LOCATION.name,
+    locAddress: HOME_LOCATION.address,
+    isLocating: false
+  };
+
+  // Known ECCC Stations around Calgary region for fast resolution
+  const ECCC_STATIONS = [
+    { id: '3031875', name: 'Calgary Olympic Park (ECCC)', lat: 51.0762, lon: -114.2225, elev: 1236 },
+    { id: '3031094', name: "Calgary Int'l Airport (ECCC)", lat: 51.1093, lon: -114.0003, elev: 1083 },
+    { id: '3031109', name: 'Calgary Springbank (ECCC)', lat: 51.1053, lon: -114.3710, elev: 1201 },
+    { id: '3031092', name: "Calgary Int'l CS (ECCC)", lat: 51.1226, lon: -114.0130, elev: 1099 },
+    { id: '3035252', name: 'Priddis Observatory (ECCC)', lat: 50.8642, lon: -114.2931, elev: 1270 },
+    { id: '3033240', name: 'High River (ECCC)', lat: 50.5833, lon: -113.8333, elev: 1040 }
+  ];
+
+  // Weather Code Dictionary
   const WEATHER_CODES = {
     0: { label: 'Clear Sky', icon: 'clear-day', nightIcon: 'clear-night' },
     1: { label: 'Mainly Clear', icon: 'partly-cloudy-day', nightIcon: 'partly-cloudy-night' },
@@ -148,6 +174,19 @@
     return icons[iconName] || icons['partly-cloudy-day'];
   }
 
+  // Calculate distance between two lat/lon coordinates in km using Haversine formula
+  function calculateDistance(lat1, lon1, lat2, lon2) {
+    const R = 6371; // Earth's radius in km
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c;
+  }
+
   // Convert degree bearing to 16-point cardinal direction
   function getCompassDirection(degrees) {
     if (degrees === null || degrees === undefined || isNaN(degrees)) return '--';
@@ -177,7 +216,12 @@
 
   // DOM Elements
   const els = {
+    locationName: document.getElementById('location-name'),
+    geoBtn: document.getElementById('geo-btn'),
+    geoBtnLabel: document.getElementById('geo-btn-label'),
     refreshBtn: document.getElementById('refresh-btn'),
+    pillHome: document.getElementById('pill-home'),
+    pillGps: document.getElementById('pill-gps'),
     retryBtn: document.getElementById('retry-btn'),
     statusBanner: document.getElementById('status-banner'),
     statusMessage: document.getElementById('status-message'),
@@ -195,17 +239,25 @@
     dewOrComfort: document.getElementById('dew-or-comfort'),
     currentPrecip: document.getElementById('current-precip'),
     precipDesc: document.getElementById('precip-desc'),
+    stationPanel: document.getElementById('station-panel'),
+    stationName: document.getElementById('station-name'),
+    stationDistance: document.getElementById('station-distance'),
+    stnTemp: document.getElementById('stn-temp'),
+    stnHum: document.getElementById('stn-hum'),
+    stnPres: document.getElementById('stn-pres'),
+    stnTime: document.getElementById('stn-time'),
     hourlyContainer: document.getElementById('hourly-container'),
     dailyContainer: document.getElementById('daily-container'),
-    lastUpdatedText: document.getElementById('last-updated-text')
+    lastUpdatedText: document.getElementById('last-updated-text'),
+    footerLocCoords: document.getElementById('footer-loc-coords')
   };
 
-  // Build API URL
-  function buildApiUrl() {
+  // Build Open-Meteo API URL
+  function buildApiUrl(lat, lon) {
     const baseUrl = 'https://api.open-meteo.com/v1/gem';
     const params = new URLSearchParams({
-      latitude: CONFIG.LATITUDE,
-      longitude: CONFIG.LONGITUDE,
+      latitude: lat.toFixed(4),
+      longitude: lon.toFixed(4),
       current: [
         'temperature_2m',
         'relative_humidity_2m',
@@ -249,32 +301,128 @@
     return `${baseUrl}?${params.toString()}`;
   }
 
-  // Load from local storage
+  // Find and fetch closest official ECCC Weather Station telemetry
+  async function fetchNearestStationTelemetry(userLat, userLon) {
+    try {
+      // Find nearest station from known list first as quick fallback
+      let nearest = null;
+      let minDistance = 99999;
+
+      ECCC_STATIONS.forEach(stn => {
+        const dist = calculateDistance(userLat, userLon, stn.lat, stn.lon);
+        if (dist < minDistance) {
+          minDistance = dist;
+          nearest = { ...stn, dist_km: dist };
+        }
+      });
+
+      // Query live real-time observation from api.weather.gc.ca
+      const bbox = `${userLon - 0.5},${userLat - 0.5},${userLon + 0.5},${userLat + 0.5}`;
+      const url = `https://api.weather.gc.ca/collections/swob-realtime/items?bbox=${bbox}&limit=25&f=json`;
+
+      const resp = await fetch(url, { headers: { 'Accept': 'application/json' } });
+      if (resp.ok) {
+        const data = await resp.json();
+        let closestObs = null;
+        let closestObsDist = 99999;
+
+        (data.features || []).forEach(f => {
+          const coords = (f.geometry && f.geometry.coordinates) || [];
+          if (coords.length >= 2) {
+            const stnLon = coords[0];
+            const stnLat = coords[1];
+            const dist = calculateDistance(userLat, userLon, stnLat, stnLon);
+            const props = f.properties || {};
+
+            if (dist < closestObsDist && (props.air_temp !== null && props.air_temp !== undefined)) {
+              closestObsDist = dist;
+              closestObs = {
+                dist_km: dist,
+                lat: stnLat,
+                lon: stnLon,
+                temp: props.air_temp,
+                humidity: props.rel_hum,
+                pressure: props.stn_pres,
+                time: props.obs_date_tm || props.processed_date_tm,
+                stationName: props.STN_NAM || props.stn_nam || nearest.name
+              };
+            }
+          }
+        });
+
+        if (closestObs) {
+          renderStationData(closestObs.stationName, closestObs.dist_km, closestObs.temp, closestObs.humidity, closestObs.pressure, closestObs.time);
+          return;
+        }
+      }
+
+      // If online live observation query was empty, render nearest known station reference
+      if (nearest) {
+        renderStationData(nearest.name, nearest.dist_km, null, null, null, null);
+      }
+    } catch (err) {
+      console.warn('Weather station telemetry lookup note:', err);
+      // Display nearest known station distance gracefully
+      const nearest = ECCC_STATIONS[0];
+      const dist = calculateDistance(userLat, userLon, nearest.lat, nearest.lon);
+      renderStationData(nearest.name, dist, null, null, null, null);
+    }
+  }
+
+  // Render Station UI
+  function renderStationData(name, distKm, temp, humidity, pressure, timeStr) {
+    els.stationName.textContent = name;
+    els.stationDistance.textContent = `${distKm.toFixed(1)} km away`;
+
+    els.stnTemp.textContent = temp !== null && temp !== undefined ? `${temp.toFixed(1)}°C` : '--°C';
+    els.stnHum.textContent = humidity !== null && humidity !== undefined ? `${Math.round(humidity)}%` : '--%';
+    els.stnPres.textContent = pressure !== null && pressure !== undefined ? `${Math.round(pressure)} hPa` : '-- hPa';
+
+    if (timeStr) {
+      const d = new Date(timeStr);
+      const timeFmt = new Intl.DateTimeFormat('en-CA', {
+        timeZone: CONFIG.TIMEZONE,
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true
+      });
+      els.stnTime.textContent = timeFmt.format(d);
+    } else {
+      els.stnTime.textContent = 'Active';
+    }
+  }
+
+  // Cache management
+  function getCacheKey() {
+    return state.mode === 'gps' ? CONFIG.CACHE_KEY_GPS : CONFIG.CACHE_KEY_HOME;
+  }
+
   function loadCache() {
     try {
-      const cached = localStorage.getItem(CONFIG.CACHE_KEY);
+      const cached = localStorage.getItem(getCacheKey());
       if (!cached) return null;
       return JSON.parse(cached);
     } catch (e) {
-      console.warn('Cache read error:', e);
       return null;
     }
   }
 
-  // Save to local storage
   function saveCache(data) {
     try {
       const payload = {
         data: data,
-        timestamp: Date.now()
+        timestamp: Date.now(),
+        lat: state.lat,
+        lon: state.lon,
+        locName: state.locName
       };
-      localStorage.setItem(CONFIG.CACHE_KEY, JSON.stringify(payload));
+      localStorage.setItem(getCacheKey(), JSON.stringify(payload));
     } catch (e) {
-      console.warn('Cache write error:', e);
+      console.warn('Cache save error:', e);
     }
   }
 
-  // Format relative or local Calgary time
+  // Format local Calgary time
   function formatUpdateTime(timestamp) {
     const date = new Date(timestamp);
     const timeFormatter = new Intl.DateTimeFormat('en-CA', {
@@ -288,7 +436,7 @@
     return `${timeFormatter.format(date)} (Calgary)`;
   }
 
-  // Render UI with Weather Data
+  // Render weather UI
   function renderWeather(data, updateTime) {
     if (!data || !data.current || !data.hourly || !data.daily) return;
 
@@ -296,13 +444,16 @@
     const daily = data.daily;
     const hourly = data.hourly;
 
+    // Header & Subtitles
+    els.locationName.textContent = state.locName;
+    els.footerLocCoords.textContent = `${state.locName} (${state.lat.toFixed(4)}°N, ${state.lon.toFixed(4)}°W)`;
+
     // 1. Current Conditions
     const currentTemp = Math.round(current.temperature_2m);
     const feelsLike = Math.round(current.apparent_temperature);
     const todayHigh = daily.temperature_2m_max && daily.temperature_2m_max[0] !== undefined ? Math.round(daily.temperature_2m_max[0]) : '--';
     const todayLow = daily.temperature_2m_min && daily.temperature_2m_min[0] !== undefined ? Math.round(daily.temperature_2m_min[0]) : '--';
     
-    // Day/Night check for current condition
     const currentIsDay = isDaytime(current.time);
     const condition = getCondition(current.weather_code, currentIsDay);
 
@@ -341,7 +492,7 @@
       els.precipDesc.textContent = 'None active';
     }
 
-    // 2. Hourly Forecast (Next 24 Hours)
+    // 2. Hourly Forecast
     renderHourly(hourly);
 
     // 3. 7-Day Outlook
@@ -349,17 +500,16 @@
 
     // 4. Update Time
     els.lastUpdatedText.textContent = `Last updated: ${formatUpdateTime(updateTime || Date.now())}`;
+
+    // 5. Query live nearest station telemetry
+    fetchNearestStationTelemetry(state.lat, state.lon);
   }
 
   // Render Hourly Scroll Track
   function renderHourly(hourly) {
     if (!hourly || !hourly.time || hourly.time.length === 0) return;
 
-    // Find current hour index
     const now = new Date();
-    // Format to local date hour string like "2026-08-16T21:00"
-    const nowIsoHourPrefix = now.toISOString().slice(0, 13);
-    
     let startIndex = 0;
     for (let i = 0; i < hourly.time.length; i++) {
       const itemTime = new Date(hourly.time[i]);
@@ -399,7 +549,6 @@
       const isDay = isDaytime(item.time);
       const cond = getCondition(item.code, isDay);
 
-      // Precipitation label
       let precipHtml = '<span class="hourly-precip zero">0%</span>';
       if (item.snow > 0.1) {
         precipHtml = `<span class="hourly-precip" title="Snowfall">${item.snow.toFixed(1)}cm</span>`;
@@ -432,7 +581,6 @@
   function renderDaily(daily) {
     if (!daily || !daily.time || daily.time.length === 0) return;
 
-    // Find min and max across all 7 days for temperature bar scale
     let absoluteMin = 999;
     let absoluteMax = -999;
 
@@ -457,7 +605,6 @@
     });
 
     daily.time.forEach((dateStr, i) => {
-      // Create local date
       const [year, month, day] = dateStr.split('-').map(Number);
       const date = new Date(year, month - 1, day, 12, 0, 0);
 
@@ -473,7 +620,6 @@
       const precipSum = daily.precipitation_sum ? daily.precipitation_sum[i] : 0;
       const snowSum = daily.snowfall_sum ? daily.snowfall_sum[i] : 0;
 
-      // Precipitation label
       let precipSummary = '';
       if (snowSum > 0.2) {
         precipSummary = `<span class="pop-val">${snowSum.toFixed(1)} cm</span><span class="amount-val">snow</span>`;
@@ -483,7 +629,6 @@
         precipSummary = `<span class="amount-val">dry</span>`;
       }
 
-      // Bar percentage
       const leftPercent = Math.max(0, Math.min(100, ((minTemp - absoluteMin) / tempRange) * 100));
       const widthPercent = Math.max(10, Math.min(100 - leftPercent, ((maxTemp - minTemp) / tempRange) * 100));
 
@@ -516,7 +661,7 @@
     els.dailyContainer.innerHTML = html;
   }
 
-  // Show status banner
+  // Show / Hide Status Banner
   function showBanner(message, isError = false) {
     els.statusMessage.textContent = message;
     els.statusBanner.classList.remove('hidden');
@@ -531,7 +676,6 @@
     }
   }
 
-  // Hide status banner
   function hideBanner() {
     els.statusBanner.classList.add('hidden');
   }
@@ -542,13 +686,11 @@
       els.refreshBtn.classList.add('spinning');
     }
 
-    const url = buildApiUrl();
+    const url = buildApiUrl(state.lat, state.lon);
 
     try {
       const response = await fetch(url, {
-        headers: {
-          'Accept': 'application/json'
-        }
+        headers: { 'Accept': 'application/json' }
       });
 
       if (!response.ok) {
@@ -556,8 +698,6 @@
       }
 
       const data = await response.json();
-      
-      // Validate returned payload
       if (!data.current || !data.hourly || !data.daily) {
         throw new Error('Incomplete weather payload received');
       }
@@ -568,13 +708,12 @@
 
     } catch (err) {
       console.error('Fetch weather failed:', err);
-
       const cached = loadCache();
       if (cached && cached.data) {
         renderWeather(cached.data, cached.timestamp);
         showBanner(`Network issue. Showing cached data from ${formatUpdateTime(cached.timestamp)}.`);
       } else {
-        showBanner(`Unable to fetch weather forecast: ${err.message}. Please check connection.`, true);
+        showBanner(`Unable to fetch weather: ${err.message}. Check connection.`, true);
         els.currentCondition.textContent = 'Unavailable';
       }
     } finally {
@@ -586,27 +725,109 @@
     }
   }
 
+  // Geolocation Handler
+  function handleGeolocation() {
+    if (!navigator.geolocation) {
+      showBanner('Geolocation is not supported by your browser.', true);
+      return;
+    }
+
+    els.geoBtn.classList.add('locating');
+    els.geoBtnLabel.textContent = 'Locating...';
+
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const userLat = pos.coords.latitude;
+        const userLon = pos.coords.longitude;
+
+        state.mode = 'gps';
+        state.lat = userLat;
+        state.lon = userLon;
+        state.locName = `Current Location (${userLat.toFixed(2)}°, ${userLon.toFixed(2)}°)`;
+
+        updateModePills();
+        els.geoBtn.classList.remove('locating');
+        els.geoBtn.classList.add('active');
+        els.geoBtnLabel.textContent = 'GPS';
+
+        // Try reverse geocoding via Open-Meteo or Nominatim
+        try {
+          const revUrl = `https://nominatim.openstreetmap.org/reverse?lat=${userLat}&lon=${userLon}&format=json`;
+          const revResp = await fetch(revUrl, { headers: { 'User-Agent': 'CantrellWeatherApp/1.0' } });
+          if (revResp.ok) {
+            const revData = await revResp.json();
+            const addr = revData.address || {};
+            const suburb = addr.suburb || addr.neighbourhood || addr.city_district || addr.city || 'Calgary';
+            state.locName = `${suburb} (Current Spot)`;
+          }
+        } catch (e) {
+          console.log('Reverse geocode fallback to coords');
+        }
+
+        fetchForecast(true);
+      },
+      (err) => {
+        console.warn('Geolocation error:', err);
+        els.geoBtn.classList.remove('locating');
+        els.geoBtnLabel.textContent = 'GPS';
+        showBanner(`Location permission denied: using Home (Cantrell).`, false);
+        setMode('home');
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
+  }
+
+  // Set Mode (home vs gps)
+  function setMode(mode) {
+    state.mode = mode;
+    if (mode === 'home') {
+      state.lat = HOME_LOCATION.latitude;
+      state.lon = HOME_LOCATION.longitude;
+      state.locName = HOME_LOCATION.name;
+      els.geoBtn.classList.remove('active');
+    }
+    updateModePills();
+
+    // Check cache for this mode
+    const cached = loadCache();
+    if (cached && cached.data) {
+      renderWeather(cached.data, cached.timestamp);
+    }
+    fetchForecast(true);
+  }
+
+  function updateModePills() {
+    if (state.mode === 'home') {
+      els.pillHome.classList.add('active');
+      els.pillGps.classList.remove('active');
+    } else {
+      els.pillHome.classList.remove('active');
+      els.pillGps.classList.add('active');
+    }
+  }
+
   // Init App
   function init() {
-    // 1. Check Cache first for instant render
     const cached = loadCache();
     if (cached && cached.data) {
       renderWeather(cached.data, cached.timestamp);
     }
 
-    // 2. Fetch fresh forecast
     fetchForecast(false);
 
-    // 3. Setup event listeners
+    // Event listeners
     els.refreshBtn.addEventListener('click', () => fetchForecast(true));
     els.retryBtn.addEventListener('click', () => fetchForecast(true));
+    els.geoBtn.addEventListener('click', handleGeolocation);
+    els.pillGps.addEventListener('click', handleGeolocation);
+    els.pillHome.addEventListener('click', () => setMode('home'));
 
-    // 4. Auto-refresh on interval
+    // Auto refresh
     setInterval(() => {
       fetchForecast(false);
     }, CONFIG.AUTO_REFRESH_MS);
 
-    // 5. Refresh when tab becomes visible again
+    // Tab visibility refresh
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
         const cachedItem = loadCache();
@@ -617,7 +838,6 @@
     });
   }
 
-  // Start on DOM ready
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
   } else {
