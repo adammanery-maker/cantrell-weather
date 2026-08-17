@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cantrell-weather-v1';
+const CACHE_NAME = 'cantrell-weather-v4';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -11,10 +11,10 @@ const STATIC_ASSETS = [
 ];
 
 self.addEventListener('install', (e) => {
+  self.skipWaiting();
   e.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS))
   );
-  self.skipWaiting();
 });
 
 self.addEventListener('activate', (e) => {
@@ -25,20 +25,26 @@ self.addEventListener('activate', (e) => {
           if (k !== CACHE_NAME) return caches.delete(k);
         })
       );
-    })
+    }).then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
+// Network-first strategy for app files so updates show up immediately
 self.addEventListener('fetch', (e) => {
-  // Pass network requests for API through network-first, fallback to cache
-  if (e.request.url.includes('open-meteo.com')) {
+  // Let API calls pass directly
+  if (e.request.url.includes('open-meteo.com') || e.request.url.includes('weather.gc.ca') || e.request.url.includes('openstreetmap.org')) {
     return;
   }
 
   e.respondWith(
-    caches.match(e.request).then((res) => {
-      return res || fetch(e.request);
-    })
+    fetch(e.request)
+      .then((networkRes) => {
+        if (networkRes && networkRes.status === 200) {
+          const resClone = networkRes.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(e.request, resClone));
+        }
+        return networkRes;
+      })
+      .catch(() => caches.match(e.request))
   );
 });
