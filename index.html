@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="description" content="Personal high-resolution weather forecast for 723 Cantrell Drive SW, Canyon Meadows, Calgary AB with nearest weather station telemetry.">
+  <meta name="description" content="Personal high-resolution weather forecast for 723 Cantrell Drive SW, Canyon Meadows, Calgary AB with multi-station triangulation and regional front tracking.">
   <meta name="theme-color" content="#090e17">
   
   <!-- PWA & Apple Web App Meta -->
@@ -171,37 +171,51 @@
             </div>
           </div>
         </div>
+      </section>
 
-        <!-- Nearest Weather Station Telemetry Panel -->
-        <div class="station-card" id="station-panel">
-          <div class="station-header">
-            <div class="station-title-group">
-              <span class="station-badge">OFFICIAL ECCC STATION</span>
-              <h3 class="station-name" id="station-name">Calgary Olympic Park (ECCC)</h3>
-            </div>
-            <span class="station-distance" id="station-distance">18.2 km away</span>
+      <!-- Multi-Station Regional Mesh & Triangulation Card -->
+      <section class="card mesh-section" aria-labelledby="mesh-heading">
+        <div class="mesh-header">
+          <div class="mesh-title-wrap">
+            <div class="mesh-badge">REGIONAL STATION MESH</div>
+            <h2 class="mesh-heading" id="mesh-heading">Multi-Station Triangulation &amp; Fronts</h2>
           </div>
+          <span class="mesh-status-pill" id="mesh-pattern-badge">Analyzing Mesh...</span>
+        </div>
 
-          <div class="station-metrics">
-            <div class="stn-metric">
-              <span class="stn-lbl">Ground Temp</span>
-              <span class="stn-val" id="stn-temp">--°C</span>
+        <!-- Triangulation Summary Row -->
+        <div class="triangulation-summary">
+          <div class="tri-metric">
+            <span class="tri-label">Triangulated Ground Est.</span>
+            <div class="tri-val-group">
+              <span class="tri-temp" id="tri-temp">--°C</span>
+              <span class="tri-sub" id="tri-hum">--% hum</span>
             </div>
-            <div class="stn-metric">
-              <span class="stn-lbl">Station Humidity</span>
-              <span class="stn-val" id="stn-hum">--%</span>
-            </div>
-            <div class="stn-metric">
-              <span class="stn-lbl">Pressure</span>
-              <span class="stn-val" id="stn-pres">-- hPa</span>
-            </div>
-            <div class="stn-metric">
-              <span class="stn-lbl">Obs Time</span>
-              <span class="stn-val" id="stn-time">Live</span>
+          </div>
+          <div class="tri-metric">
+            <span class="tri-label">Foothills → Plains Gradient</span>
+            <div class="tri-val-group">
+              <span class="tri-delta" id="tri-gradient">--</span>
+              <span class="tri-sub" id="tri-press-gradient">Pressure: --</span>
             </div>
           </div>
         </div>
 
+        <!-- Pattern Insight Note -->
+        <div class="pattern-alert" id="pattern-alert-box">
+          <svg class="pattern-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="16" x2="12" y2="12"></line>
+            <line x1="12" y1="8" x2="12.01" y2="8"></line>
+          </svg>
+          <span id="pattern-insight-text">Analyzing live multi-station radar network across Calgary quadrants...</span>
+        </div>
+
+        <!-- Regional Station Cards Grid -->
+        <div class="station-grid" id="regional-station-grid">
+          <!-- Dynamic Station Cards -->
+          <div class="stn-loading-placeholder">Connecting to ECCC regional observation network...</div>
+        </div>
       </section>
 
       <!-- Hourly Forecast (Next 24 Hours) -->
@@ -235,13 +249,13 @@
       <div class="footer-meta">
         <p class="model-info">
           <strong id="footer-loc-label">Location:</strong> <span id="footer-loc-coords">723 Cantrell Dr SW (50.9426°N, 114.0731°W)</span><br>
-          <strong>Model:</strong> ECCC GEM / HRDPS 2.5km High-Resolution Forecast
+          <strong>Model:</strong> ECCC GEM / HRDPS 2.5km High-Resolution Forecast + Live SWOB Mesh Triangulation
         </p>
         <p class="last-updated" id="last-updated-text">Last updated: Checking...</p>
       </div>
 
       <div class="attribution">
-        <p>Weather data: <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> (CC BY 4.0). Ground observations &amp; GEM model data from <a href="https://weather.gc.ca/" target="_blank" rel="noopener noreferrer">Environment and Climate Change Canada (ECCC)</a> / CMC.</p>
+        <p>Weather data: <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> (CC BY 4.0). Multi-station ground telemetry &amp; GEM model data from <a href="https://weather.gc.ca/" target="_blank" rel="noopener noreferrer">Environment and Climate Change Canada (ECCC)</a> / CMC.</p>
       </div>
     </footer>
   </div>

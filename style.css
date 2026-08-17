@@ -1,6 +1,6 @@
 /* ==========================================================================
    Cantrell Weather — Canyon Meadows, Calgary
-   High-performance, mobile-first weather design system with Geolocation
+   High-performance, mobile-first weather design system with Multi-Station Mesh
    ========================================================================== */
 
 :root {
@@ -14,7 +14,7 @@
   --bg-card-subtle: rgba(255, 255, 255, 0.04);
   --bg-pill: rgba(255, 255, 255, 0.07);
   --bg-active-hour: rgba(56, 189, 248, 0.12);
-  --bg-station: rgba(15, 23, 42, 0.75);
+  --bg-mesh: rgba(15, 23, 42, 0.85);
 
   --border-subtle: rgba(255, 255, 255, 0.08);
   --border-hover: rgba(255, 255, 255, 0.16);
@@ -54,7 +54,7 @@
     --bg-card-subtle: rgba(0, 0, 0, 0.03);
     --bg-pill: rgba(0, 0, 0, 0.05);
     --bg-active-hour: rgba(14, 165, 233, 0.1);
-    --bg-station: rgba(241, 245, 249, 0.9);
+    --bg-mesh: rgba(241, 245, 249, 0.92);
 
     --border-subtle: rgba(0, 0, 0, 0.08);
     --border-hover: rgba(0, 0, 0, 0.15);
@@ -500,7 +500,7 @@ body {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 10px;
-  padding: 16px 0;
+  padding: 16px 0 0;
   border-top: 1px solid var(--border-subtle);
 }
 
@@ -571,89 +571,235 @@ body {
 }
 
 /* ==========================================================================
-   Nearest Weather Station Telemetry Panel
+   Multi-Station Regional Mesh & Front Tracking Section
    ========================================================================== */
-.station-card {
-  margin-top: 6px;
-  background: var(--bg-station);
-  border: 1px solid rgba(192, 132, 252, 0.25);
-  border-radius: var(--radius-lg);
-  padding: 14px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+.mesh-section {
+  background: linear-gradient(160deg, rgba(17, 24, 39, 0.9) 0%, rgba(10, 15, 26, 0.95) 100%);
+  border: 1px solid rgba(192, 132, 252, 0.22);
 }
 
-.station-header {
+.mesh-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
+  margin-bottom: 12px;
 }
 
-.station-title-group {
+.mesh-title-wrap {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
-.station-badge {
+.mesh-badge {
   font-family: var(--font-mono);
-  font-size: 0.65rem;
+  font-size: 0.64rem;
   font-weight: 700;
+  letter-spacing: 0.08em;
   color: var(--accent-purple);
-  letter-spacing: 0.06em;
 }
 
-.station-name {
-  font-size: 0.88rem;
+.mesh-heading {
+  font-size: 0.98rem;
   font-weight: 700;
+  letter-spacing: -0.015em;
   color: var(--text-primary);
 }
 
-.station-distance {
+.mesh-status-pill {
   font-family: var(--font-mono);
-  font-size: 0.74rem;
-  color: var(--accent-cyan);
-  background: rgba(56, 189, 248, 0.12);
-  padding: 3px 8px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 4px 10px;
   border-radius: var(--radius-full);
+  background: rgba(52, 211, 153, 0.15);
+  color: var(--accent-emerald);
+  border: 1px solid rgba(52, 211, 153, 0.3);
   white-space: nowrap;
-  font-weight: 600;
 }
 
-.station-metrics {
+.mesh-status-pill.warning {
+  background: rgba(251, 191, 36, 0.15);
+  color: var(--accent-amber);
+  border-color: rgba(251, 191, 36, 0.35);
+}
+
+.mesh-status-pill.info {
+  background: rgba(56, 189, 248, 0.15);
+  color: var(--accent-cyan);
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+/* Triangulation Summary Box */
+.triangulation-summary {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  background: var(--bg-card-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 12px 14px;
+  margin-bottom: 10px;
 }
 
-.stn-metric {
+.tri-metric {
   display: flex;
   flex-direction: column;
+  gap: 2px;
 }
 
-.stn-lbl {
-  font-size: 0.66rem;
+.tri-label {
+  font-size: 0.68rem;
   text-transform: uppercase;
+  letter-spacing: 0.05em;
   color: var(--text-tertiary);
   font-weight: 600;
 }
 
-.stn-val {
-  font-size: 0.84rem;
-  font-weight: 700;
-  font-family: var(--font-mono);
+.tri-val-group {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.tri-temp {
+  font-size: 1.25rem;
+  font-weight: 800;
   color: var(--text-primary);
+  font-feature-settings: "tnum";
+}
+
+.tri-delta {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--accent-cyan);
+}
+
+.tri-sub {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+/* Pattern Alert Prompt */
+.pattern-alert {
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.2);
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: #bae6fd;
+  margin-bottom: 12px;
+  line-height: 1.35;
+}
+
+.pattern-icon {
+  color: var(--accent-cyan);
+  flex-shrink: 0;
+}
+
+/* Station Mesh Grid */
+.station-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
 }
 
 @media (max-width: 480px) {
-  .station-metrics {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 8px;
+  .station-grid {
+    grid-template-columns: 1fr;
   }
+}
+
+.station-node-card {
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: var(--transition-smooth);
+}
+
+.station-node-card:hover {
+  background: var(--bg-pill);
+  border-color: var(--border-hover);
+}
+
+.stn-node-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.stn-quadrant-badge {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: var(--radius-full);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-secondary);
+}
+
+.stn-node-name {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stn-node-dist {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.stn-node-data {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.stn-node-temp {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  font-feature-settings: "tnum";
+}
+
+.stn-node-metrics {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.72rem;
+  font-family: var(--font-mono);
+  color: var(--text-tertiary);
+}
+
+.stn-node-weight {
+  font-size: 0.66rem;
+  color: var(--accent-purple);
+  font-weight: 600;
+}
+
+.stn-loading-placeholder {
+  grid-column: 1 / -1;
+  text-align: center;
+  font-style: italic;
+  color: var(--text-tertiary);
+  font-size: 0.8rem;
+  padding: 16px;
 }
 
 /* ==========================================================================

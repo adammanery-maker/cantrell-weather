@@ -1,6 +1,6 @@
 /**
  * Cantrell Weather — Personal Local Weather for Canyon Meadows, Calgary AB
- * Data: ECCC GEM / HRDPS models via Open-Meteo & Live ECCC Weather Station Telemetry
+ * Data: ECCC GEM / HRDPS models via Open-Meteo & Live Multi-Station SWOB Triangulation
  */
 
 (function () {
@@ -16,15 +16,15 @@
 
   const CONFIG = {
     TIMEZONE: 'America/Edmonton',
-    CACHE_KEY_HOME: 'cantrell_weather_home_v1',
-    CACHE_KEY_GPS: 'cantrell_weather_gps_v1',
-    CACHE_TTL_MS: 15 * 60 * 1000, // 15 minutes fresh cache
-    AUTO_REFRESH_MS: 20 * 60 * 1000 // 20 minutes auto refresh
+    CACHE_KEY_HOME: 'cantrell_weather_home_v2',
+    CACHE_KEY_GPS: 'cantrell_weather_gps_v2',
+    CACHE_TTL_MS: 15 * 60 * 1000,
+    AUTO_REFRESH_MS: 20 * 60 * 1000
   };
 
   // State
   const state = {
-    mode: 'home', // 'home' or 'gps'
+    mode: 'home',
     lat: HOME_LOCATION.latitude,
     lon: HOME_LOCATION.longitude,
     locName: HOME_LOCATION.name,
@@ -32,14 +32,15 @@
     isLocating: false
   };
 
-  // Known ECCC Stations around Calgary region for fast resolution
+  // Master directory of ECCC observation stations across Calgary quadrants
   const ECCC_STATIONS = [
-    { id: '3031875', name: 'Calgary Olympic Park (ECCC)', lat: 51.0762, lon: -114.2225, elev: 1236 },
-    { id: '3031094', name: "Calgary Int'l Airport (ECCC)", lat: 51.1093, lon: -114.0003, elev: 1083 },
-    { id: '3031109', name: 'Calgary Springbank (ECCC)', lat: 51.1053, lon: -114.3710, elev: 1201 },
-    { id: '3031092', name: "Calgary Int'l CS (ECCC)", lat: 51.1226, lon: -114.0130, elev: 1099 },
-    { id: '3035252', name: 'Priddis Observatory (ECCC)', lat: 50.8642, lon: -114.2931, elev: 1270 },
-    { id: '3033240', name: 'High River (ECCC)', lat: 50.5833, lon: -113.8333, elev: 1040 }
+    { id: '3031875', name: 'Calgary Olympic Park', quadrant: 'NW', lat: 51.0762, lon: -114.2225, elev: 1236 },
+    { id: '3031094', name: "Calgary Int'l Airport", quadrant: 'NE', lat: 51.1093, lon: -114.0003, elev: 1083 },
+    { id: '3031109', name: 'Calgary Springbank', quadrant: 'W', lat: 51.1053, lon: -114.3710, elev: 1201 },
+    { id: '3031092', name: "Calgary Int'l CS", quadrant: 'NE', lat: 51.1226, lon: -114.0130, elev: 1099 },
+    { id: '3035252', name: 'Priddis Observatory', quadrant: 'SW', lat: 50.8642, lon: -114.2931, elev: 1270 },
+    { id: '3033240', name: 'High River', quadrant: 'S', lat: 50.5833, lon: -113.8333, elev: 1040 },
+    { id: '3055119', name: 'Kananaskis Pocaterra', quadrant: 'SW', lat: 50.7000, lon: -115.1167, elev: 1610 }
   ];
 
   // Weather Code Dictionary
@@ -176,7 +177,7 @@
 
   // Calculate distance between two lat/lon coordinates in km using Haversine formula
   function calculateDistance(lat1, lon1, lat2, lon2) {
-    const R = 6371; // Earth's radius in km
+    const R = 6371;
     const dLat = (lat2 - lat1) * Math.PI / 180;
     const dLon = (lon2 - lon1) * Math.PI / 180;
     const a =
@@ -185,6 +186,15 @@
       Math.sin(dLon / 2) * Math.sin(dLon / 2);
     const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     return R * c;
+  }
+
+  // Calculate bearing from point 1 to point 2 in degrees
+  function calculateBearing(lat1, lon1, lat2, lon2) {
+    const y = Math.sin((lon2 - lon1) * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180);
+    const x =
+      Math.cos(lat1 * Math.PI / 180) * Math.sin(lat2 * Math.PI / 180) -
+      Math.sin(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.cos((lon2 - lon1) * Math.PI / 180);
+    return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
   }
 
   // Convert degree bearing to 16-point cardinal direction
@@ -207,7 +217,6 @@
     };
   }
 
-  // Check if given date string/hour is daytime in Calgary
   function isDaytime(timeStr) {
     const date = new Date(timeStr);
     const hour = date.getHours();
@@ -239,20 +248,20 @@
     dewOrComfort: document.getElementById('dew-or-comfort'),
     currentPrecip: document.getElementById('current-precip'),
     precipDesc: document.getElementById('precip-desc'),
-    stationPanel: document.getElementById('station-panel'),
-    stationName: document.getElementById('station-name'),
-    stationDistance: document.getElementById('station-distance'),
-    stnTemp: document.getElementById('stn-temp'),
-    stnHum: document.getElementById('stn-hum'),
-    stnPres: document.getElementById('stn-pres'),
-    stnTime: document.getElementById('stn-time'),
+    meshPatternBadge: document.getElementById('mesh-pattern-badge'),
+    triTemp: document.getElementById('tri-temp'),
+    triHum: document.getElementById('tri-hum'),
+    triGradient: document.getElementById('tri-gradient'),
+    triPressGradient: document.getElementById('tri-press-gradient'),
+    patternInsightText: document.getElementById('pattern-insight-text'),
+    regionalStationGrid: document.getElementById('regional-station-grid'),
     hourlyContainer: document.getElementById('hourly-container'),
     dailyContainer: document.getElementById('daily-container'),
     lastUpdatedText: document.getElementById('last-updated-text'),
     footerLocCoords: document.getElementById('footer-loc-coords')
   };
 
-  // Build Open-Meteo API URL
+  // Build Open-Meteo GEM Forecast API URL
   function buildApiUrl(lat, lon) {
     const baseUrl = 'https://api.open-meteo.com/v1/gem';
     const params = new URLSearchParams({
@@ -301,95 +310,222 @@
     return `${baseUrl}?${params.toString()}`;
   }
 
-  // Find and fetch closest official ECCC Weather Station telemetry
-  async function fetchNearestStationTelemetry(userLat, userLon) {
+  // Fetch Multi-Station Live SWOB Observation Network & Perform Triangulation + Pattern Analysis
+  async function fetchRegionalStationMesh(userLat, userLon) {
     try {
-      // Find nearest station from known list first as quick fallback
-      let nearest = null;
-      let minDistance = 99999;
-
-      ECCC_STATIONS.forEach(stn => {
-        const dist = calculateDistance(userLat, userLon, stn.lat, stn.lon);
-        if (dist < minDistance) {
-          minDistance = dist;
-          nearest = { ...stn, dist_km: dist };
-        }
-      });
-
-      // Query live real-time observation from api.weather.gc.ca
-      const bbox = `${userLon - 0.5},${userLat - 0.5},${userLon + 0.5},${userLat + 0.5}`;
-      const url = `https://api.weather.gc.ca/collections/swob-realtime/items?bbox=${bbox}&limit=25&f=json`;
+      const bbox = `${(userLon - 0.9).toFixed(3)},${(userLat - 0.7).toFixed(3)},${(userLon + 0.9).toFixed(3)},${(userLat + 0.7).toFixed(3)}`;
+      const url = `https://api.weather.gc.ca/collections/swob-realtime/items?bbox=${bbox}&limit=50&f=json`;
 
       const resp = await fetch(url, { headers: { 'Accept': 'application/json' } });
+      const stationsMap = {};
+
+      // Seed known directory metadata
+      ECCC_STATIONS.forEach(s => {
+        const d = calculateDistance(userLat, userLon, s.lat, s.lon);
+        const b = calculateBearing(userLat, userLon, s.lat, s.lon);
+        stationsMap[s.id] = {
+          id: s.id,
+          name: s.name,
+          quadrant: s.quadrant,
+          lat: s.lat,
+          lon: s.lon,
+          dist_km: d,
+          bearing: b,
+          temp: null,
+          humidity: null,
+          pressure: null,
+          windSpeed: null,
+          windDir: null,
+          time: null
+        };
+      });
+
       if (resp.ok) {
         const data = await resp.json();
-        let closestObs = null;
-        let closestObsDist = 99999;
-
         (data.features || []).forEach(f => {
           const coords = (f.geometry && f.geometry.coordinates) || [];
           if (coords.length >= 2) {
             const stnLon = coords[0];
             const stnLat = coords[1];
-            const dist = calculateDistance(userLat, userLon, stnLat, stnLon);
             const props = f.properties || {};
+            const stnId = props['clim_id-value'] || props.IDENTIFIER || `${stnLat.toFixed(3)},${stnLon.toFixed(3)}`;
 
-            if (dist < closestObsDist && (props.air_temp !== null && props.air_temp !== undefined)) {
-              closestObsDist = dist;
-              closestObs = {
-                dist_km: dist,
+            const d = calculateDistance(userLat, userLon, stnLat, stnLon);
+            const b = calculateBearing(userLat, userLon, stnLat, stnLon);
+
+            // Match or insert station
+            let stn = stationsMap[stnId];
+            if (!stn) {
+              stn = {
+                id: stnId,
+                name: props.STN_NAM || props.stn_nam || `ECCC Station ${stnId}`,
+                quadrant: getCompassDirection(b),
                 lat: stnLat,
                 lon: stnLon,
-                temp: props.air_temp,
-                humidity: props.rel_hum,
-                pressure: props.stn_pres,
-                time: props.obs_date_tm || props.processed_date_tm,
-                stationName: props.STN_NAM || props.stn_nam || nearest.name
+                dist_km: d,
+                bearing: b,
+                temp: null,
+                humidity: null,
+                pressure: null,
+                windSpeed: null,
+                windDir: null,
+                time: null
               };
+              stationsMap[stnId] = stn;
+            }
+
+            if (props.air_temp !== null && props.air_temp !== undefined) {
+              stn.temp = props.air_temp;
+              stn.humidity = props.rel_hum;
+              stn.pressure = props.stn_pres;
+              stn.windSpeed = props.avg_wnd_spd_10m_pst1mt || props.avg_wnd_spd_10m_pst1hr;
+              stn.windDir = props.avg_wnd_dir_10m_pst1mt || props.avg_wnd_dir_10m_pst1hr;
+              stn.time = props.obs_date_tm || props.processed_date_tm;
             }
           }
         });
-
-        if (closestObs) {
-          renderStationData(closestObs.stationName, closestObs.dist_km, closestObs.temp, closestObs.humidity, closestObs.pressure, closestObs.time);
-          return;
-        }
       }
 
-      // If online live observation query was empty, render nearest known station reference
-      if (nearest) {
-        renderStationData(nearest.name, nearest.dist_km, null, null, null, null);
+      // Filter and sort active stations with readings
+      const allStations = Object.values(stationsMap);
+      const activeStations = allStations.filter(s => s.temp !== null).sort((a, b) => a.dist_km - b.dist_km);
+      const renderList = activeStations.length > 0 ? activeStations : allStations.slice(0, 4);
+
+      // Perform IDW (Inverse Distance Weighting) Triangulation: Weight = 1 / d^2
+      let totalWeight = 0;
+      let weightedTempSum = 0;
+      let weightedHumSum = 0;
+
+      activeStations.forEach(s => {
+        const weight = 1.0 / Math.pow(Math.max(1, s.dist_km), 2);
+        totalWeight += weight;
+        weightedTempSum += s.temp * weight;
+        weightedHumSum += (s.humidity || 50) * weight;
+        s.weightPercent = 0;
+      });
+
+      if (totalWeight > 0) {
+        activeStations.forEach(s => {
+          const w = 1.0 / Math.pow(Math.max(1, s.dist_km), 2);
+          s.weightPercent = Math.round((w / totalWeight) * 100);
+        });
+
+        const idwTemp = (weightedTempSum / totalWeight).toFixed(1);
+        const idwHum = Math.round(weightedHumSum / totalWeight);
+
+        els.triTemp.textContent = `${idwTemp}°C`;
+        els.triHum.textContent = `${idwHum}% hum`;
+      } else {
+        els.triTemp.textContent = els.currentTemp.textContent || '--°';
+        els.triHum.textContent = els.currentHumidity.textContent || '--%';
       }
+
+      // Analyze Regional Front Patterns & Gradient (West Foothills vs East Plains)
+      analyzeRegionalDynamics(activeStations, userLat, userLon);
+
+      // Render Station Mesh Cards
+      renderMeshGrid(renderList);
+
     } catch (err) {
-      console.warn('Weather station telemetry lookup note:', err);
-      // Display nearest known station distance gracefully
-      const nearest = ECCC_STATIONS[0];
-      const dist = calculateDistance(userLat, userLon, nearest.lat, nearest.lon);
-      renderStationData(nearest.name, dist, null, null, null, null);
+      console.warn('Regional mesh error:', err);
+      els.patternInsightText.textContent = 'Regional station mesh offline. Using ECCC HRDPS high-resolution model grid.';
+      els.meshPatternBadge.textContent = 'Model Grid Mode';
+      els.meshPatternBadge.className = 'mesh-status-pill info';
     }
   }
 
-  // Render Station UI
-  function renderStationData(name, distKm, temp, humidity, pressure, timeStr) {
-    els.stationName.textContent = name;
-    els.stationDistance.textContent = `${distKm.toFixed(1)} km away`;
-
-    els.stnTemp.textContent = temp !== null && temp !== undefined ? `${temp.toFixed(1)}°C` : '--°C';
-    els.stnHum.textContent = humidity !== null && humidity !== undefined ? `${Math.round(humidity)}%` : '--%';
-    els.stnPres.textContent = pressure !== null && pressure !== undefined ? `${Math.round(pressure)} hPa` : '-- hPa';
-
-    if (timeStr) {
-      const d = new Date(timeStr);
-      const timeFmt = new Intl.DateTimeFormat('en-CA', {
-        timeZone: CONFIG.TIMEZONE,
-        hour: 'numeric',
-        minute: '2-digit',
-        hour12: true
-      });
-      els.stnTime.textContent = timeFmt.format(d);
-    } else {
-      els.stnTime.textContent = 'Active';
+  // Analyze atmospheric flow, pressure differentials, and mountain/foothills fronts
+  function analyzeRegionalDynamics(stations, userLat, userLon) {
+    if (!stations || stations.length < 2) {
+      els.triGradient.textContent = 'Stable';
+      els.triPressGradient.textContent = 'Uniform field';
+      els.meshPatternBadge.textContent = 'Uniform Flow';
+      els.patternInsightText.textContent = 'Regional observations show consistent temperatures across Calgary quadrants.';
+      return;
     }
+
+    // Find Western Foothills stations (Springbank, COP, Kananaskis) and Eastern Plains (YYC Airport, CS)
+    const westStations = stations.filter(s => s.lon < -114.15 && s.temp !== null);
+    const eastStations = stations.filter(s => s.lon >= -114.15 && s.temp !== null);
+
+    let westAvgTemp = null;
+    let eastAvgTemp = null;
+    let deltaTemp = 0;
+
+    if (westStations.length > 0 && eastStations.length > 0) {
+      westAvgTemp = westStations.reduce((a, b) => a + b.temp, 0) / westStations.length;
+      eastAvgTemp = eastStations.reduce((a, b) => a + b.temp, 0) / eastStations.length;
+      deltaTemp = westAvgTemp - eastAvgTemp;
+    }
+
+    // Find pressure difference if available
+    const pressStations = stations.filter(s => s.pressure !== null);
+    let pressNote = 'Balanced';
+    if (pressStations.length >= 2) {
+      const minP = Math.min(...pressStations.map(s => s.pressure));
+      const maxP = Math.max(...pressStations.map(s => s.pressure));
+      const dP = (maxP - minP).toFixed(1);
+      pressNote = `Δ ${dP} hPa across city`;
+    }
+    els.triPressGradient.textContent = pressNote;
+
+    // Pattern Classification
+    if (deltaTemp < -3.0) {
+      // Foothills significantly colder than city plains
+      els.triGradient.textContent = `${deltaTemp.toFixed(1)}°C (Cooler West)`;
+      els.meshPatternBadge.textContent = 'Foothills Front Active';
+      els.meshPatternBadge.className = 'mesh-status-pill warning';
+      els.patternInsightText.textContent = `Cool air pool detected over western foothills (${westStations[0].name}: ${westStations[0].temp}°C vs YYC: ${eastStations[0].temp}°C). Cold mountain outflow tracking eastward toward Canyon Meadows.`;
+    } else if (deltaTemp > 2.5) {
+      // Warm downslope Chinook
+      els.triGradient.textContent = `+${deltaTemp.toFixed(1)}°C (Warmer West)`;
+      els.meshPatternBadge.textContent = 'Westerly Chinook Flow';
+      els.meshPatternBadge.className = 'mesh-status-pill';
+      els.patternInsightText.textContent = `Foothills stations indicate warm downslope westerly flow (+${deltaTemp.toFixed(1)}°C gradient). Southwest winds bringing warmer air into South Calgary.`;
+    } else {
+      // Balanced / Homogeneous air mass
+      const sign = deltaTemp >= 0 ? '+' : '';
+      els.triGradient.textContent = `${sign}${deltaTemp.toFixed(1)}°C (Balanced)`;
+      els.meshPatternBadge.textContent = 'Stable Regional Field';
+      els.meshPatternBadge.className = 'mesh-status-pill';
+      els.patternInsightText.textContent = `Multi-station triangulation shows consistent air mass across Calgary quadrants (${stations.length} active ECCC stations synchronized).`;
+    }
+  }
+
+  // Render Regional Station Cards in the Mesh Grid
+  function renderMeshGrid(stations) {
+    if (!stations || stations.length === 0) {
+      els.regionalStationGrid.innerHTML = '<div class="stn-loading-placeholder">No active stations within range.</div>';
+      return;
+    }
+
+    let html = '';
+    stations.slice(0, 4).forEach(s => {
+      const tempDisplay = s.temp !== null ? `${s.temp.toFixed(1)}°` : '--°';
+      const humDisplay = s.humidity !== null ? `${Math.round(s.humidity)}%` : '--%';
+      const weightDisplay = s.weightPercent ? `${s.weightPercent}% wt` : '';
+      const compassDir = getCompassDirection(s.bearing);
+
+      html += `
+        <div class="station-node-card">
+          <div class="stn-node-top">
+            <span class="stn-quadrant-badge">${s.quadrant || compassDir}</span>
+            <span class="stn-node-name" title="${s.name}">${s.name}</span>
+            <span class="stn-node-dist">${s.dist_km.toFixed(1)} km</span>
+          </div>
+          <div class="stn-node-data">
+            <span class="stn-node-temp">${tempDisplay}</span>
+            <div class="stn-node-metrics">
+              <span>${humDisplay}</span>
+              ${s.pressure ? `<span>${Math.round(s.pressure)}hPa</span>` : ''}
+              ${weightDisplay ? `<span class="stn-node-weight">${weightDisplay}</span>` : ''}
+            </div>
+          </div>
+        </div>
+      `;
+    });
+
+    els.regionalStationGrid.innerHTML = html;
   }
 
   // Cache management
@@ -501,8 +637,8 @@
     // 4. Update Time
     els.lastUpdatedText.textContent = `Last updated: ${formatUpdateTime(updateTime || Date.now())}`;
 
-    // 5. Query live nearest station telemetry
-    fetchNearestStationTelemetry(state.lat, state.lon);
+    // 5. Query Multi-Station Regional Mesh and Triangulation
+    fetchRegionalStationMesh(state.lat, state.lon);
   }
 
   // Render Hourly Scroll Track
@@ -750,7 +886,6 @@
         els.geoBtn.classList.add('active');
         els.geoBtnLabel.textContent = 'GPS';
 
-        // Try reverse geocoding via Open-Meteo or Nominatim
         try {
           const revUrl = `https://nominatim.openstreetmap.org/reverse?lat=${userLat}&lon=${userLon}&format=json`;
           const revResp = await fetch(revUrl, { headers: { 'User-Agent': 'CantrellWeatherApp/1.0' } });
@@ -761,7 +896,7 @@
             state.locName = `${suburb} (Current Spot)`;
           }
         } catch (e) {
-          console.log('Reverse geocode fallback to coords');
+          console.log('Reverse geocode fallback');
         }
 
         fetchForecast(true);
@@ -777,7 +912,7 @@
     );
   }
 
-  // Set Mode (home vs gps)
+  // Set Mode
   function setMode(mode) {
     state.mode = mode;
     if (mode === 'home') {
@@ -788,7 +923,6 @@
     }
     updateModePills();
 
-    // Check cache for this mode
     const cached = loadCache();
     if (cached && cached.data) {
       renderWeather(cached.data, cached.timestamp);
@@ -815,19 +949,16 @@
 
     fetchForecast(false);
 
-    // Event listeners
     els.refreshBtn.addEventListener('click', () => fetchForecast(true));
     els.retryBtn.addEventListener('click', () => fetchForecast(true));
     els.geoBtn.addEventListener('click', handleGeolocation);
     els.pillGps.addEventListener('click', handleGeolocation);
     els.pillHome.addEventListener('click', () => setMode('home'));
 
-    // Auto refresh
     setInterval(() => {
       fetchForecast(false);
     }, CONFIG.AUTO_REFRESH_MS);
 
-    // Tab visibility refresh
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
         const cachedItem = loadCache();
