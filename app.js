@@ -16,8 +16,8 @@
 
   const CONFIG = {
     TIMEZONE: 'America/Edmonton',
-    CACHE_KEY_HOME: 'cantrell_weather_home_v4',
-    CACHE_KEY_GPS: 'cantrell_weather_gps_v4',
+    CACHE_KEY_HOME: 'cantrell_weather_home_v5',
+    CACHE_KEY_GPS: 'cantrell_weather_gps_v5',
     CACHE_TTL_MS: 15 * 60 * 1000,
     AUTO_REFRESH_MS: 20 * 60 * 1000
   };
@@ -32,15 +32,15 @@
     isLocating: false
   };
 
-  // Master directory of ECCC observation stations across Calgary quadrants
-  const ECCC_STATIONS = [
-    { id: '3031875', name: 'Calgary Olympic Park', quadrant: 'NW', lat: 51.0762, lon: -114.2225, elev: 1236 },
-    { id: '3031094', name: "Calgary Int'l Airport", quadrant: 'NE', lat: 51.1093, lon: -114.0003, elev: 1083 },
-    { id: '3031109', name: 'Calgary Springbank', quadrant: 'W', lat: 51.1053, lon: -114.3710, elev: 1201 },
-    { id: '3031092', name: "Calgary Int'l CS", quadrant: 'NE', lat: 51.1226, lon: -114.0130, elev: 1099 },
-    { id: '3035252', name: 'Priddis Observatory', quadrant: 'SW', lat: 50.8642, lon: -114.2931, elev: 1270 },
-    { id: '3033240', name: 'High River', quadrant: 'S', lat: 50.5833, lon: -113.8333, elev: 1040 }
-  ];
+  // Known station metadata dictionary
+  const KNOWN_STATIONS = {
+    '3031875': { name: 'Calgary Olympic Park', quadrant: 'NW', elev: 1236 },
+    '3031094': { name: "Calgary Int'l Airport", quadrant: 'NE', elev: 1083 },
+    '3031109': { name: 'Calgary Springbank', quadrant: 'W', elev: 1201 },
+    '3031092': { name: "Calgary Int'l CS", quadrant: 'NE', elev: 1099 },
+    '3035252': { name: 'Priddis Observatory', quadrant: 'SW', elev: 1270 },
+    '3033240': { name: 'High River', quadrant: 'S', elev: 1040 }
+  };
 
   // Weather Code Dictionary
   const WEATHER_CODES = {
@@ -74,7 +74,6 @@
     99: { label: 'Thunderstorm with Heavy Hail', icon: 'thunderstorm', nightIcon: 'thunderstorm' }
   };
 
-  // High quality SVG Icon definitions
   function getSvgIcon(iconName) {
     const icons = {
       'clear-day': `
@@ -174,7 +173,6 @@
     return icons[iconName] || icons['partly-cloudy-day'];
   }
 
-  // Calculate distance between two lat/lon coordinates in km
   function calculateDistance(lat1, lon1, lat2, lon2) {
     const R = 6371;
     const dLat = (lat2 - lat1) * Math.PI / 180;
@@ -187,7 +185,6 @@
     return R * c;
   }
 
-  // Calculate bearing from point 1 to point 2 in degrees
   function calculateBearing(lat1, lon1, lat2, lon2) {
     const y = Math.sin((lon2 - lon1) * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180);
     const x =
@@ -196,7 +193,6 @@
     return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
   }
 
-  // Convert degree bearing to 16-point cardinal direction
   function getCompassDirection(degrees) {
     if (degrees === null || degrees === undefined || isNaN(degrees)) return '--';
     const directions = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
@@ -307,63 +303,21 @@
     return `${baseUrl}?${params.toString()}`;
   }
 
-  // Pre-seed station mesh immediately for instant visual feedback
-  function renderInitialStationMesh(userLat, userLon, baselineTemp, baselineHum) {
-    const initialList = ECCC_STATIONS.slice(0, 4).map(s => {
-      const d = calculateDistance(userLat, userLon, s.lat, s.lon);
-      const b = calculateBearing(userLat, userLon, s.lat, s.lon);
-      return {
-        id: s.id,
-        name: s.name,
-        quadrant: s.quadrant,
-        dist_km: d,
-        bearing: b,
-        temp: baselineTemp !== undefined ? baselineTemp : 14.5,
-        humidity: baselineHum !== undefined ? baselineHum : 50,
-        pressure: 890,
-        weightPercent: Math.round(100 / (1 + d))
-      };
-    });
-
-    els.triTemp.textContent = baselineTemp !== undefined ? `${Math.round(baselineTemp)}°C` : '--°C';
-    els.triHum.textContent = baselineHum !== undefined ? `${Math.round(baselineHum)}% hum` : '--% hum';
-    els.triGradient.textContent = 'Synchronizing...';
-    els.triPressGradient.textContent = 'Pressure: Regional';
-    els.meshPatternBadge.textContent = 'Syncing Mesh...';
-    els.meshPatternBadge.className = 'mesh-status-pill info';
-    renderMeshGrid(initialList);
-  }
-
-  // Fetch Multi-Station Live SWOB Observation Network
+  // Fetch Multi-Station Live SWOB Observation Network with STRICT real-time 60m window
   async function fetchRegionalStationMesh(userLat, userLon, modelTemp, modelHum) {
-    renderInitialStationMesh(userLat, userLon, modelTemp, modelHum);
-
     try {
-      const bbox = `${(userLon - 0.9).toFixed(3)},${(userLat - 0.7).toFixed(3)},${(userLon + 0.9).toFixed(3)},${(userLat + 0.7).toFixed(3)}`;
-      const url = `https://api.weather.gc.ca/collections/swob-realtime/items?bbox=${bbox}&limit=50&f=json`;
+      const now = new Date();
+      const past60m = new Date(now.getTime() - 60 * 60 * 1000);
+      
+      const nowIso = now.toISOString();
+      const past60mIso = past60m.toISOString();
+      const datetimeParam = `${past60mIso}/${nowIso}`;
+
+      const bbox = `${(userLon - 0.7).toFixed(3)},${(userLat - 0.5).toFixed(3)},${(userLon + 0.7).toFixed(3)},${(userLat + 0.5).toFixed(3)}`;
+      const url = `https://api.weather.gc.ca/collections/swob-realtime/items?bbox=${bbox}&datetime=${datetimeParam}&limit=100&f=json`;
 
       const resp = await fetch(url, { headers: { 'Accept': 'application/json' } });
       const stationsMap = {};
-
-      ECCC_STATIONS.forEach(s => {
-        const d = calculateDistance(userLat, userLon, s.lat, s.lon);
-        const b = calculateBearing(userLat, userLon, s.lat, s.lon);
-        stationsMap[s.id] = {
-          id: s.id,
-          name: s.name,
-          quadrant: s.quadrant,
-          lat: s.lat,
-          lon: s.lon,
-          dist_km: d,
-          bearing: b,
-          temp: null,
-          humidity: null,
-          pressure: null,
-          windSpeed: null,
-          windDir: null,
-          time: null
-        };
-      });
 
       if (resp.ok) {
         const data = await resp.json();
@@ -373,60 +327,52 @@
             const stnLon = coords[0];
             const stnLat = coords[1];
             const props = f.properties || {};
-            const stnId = props['clim_id-value'] || props.IDENTIFIER || `${stnLat.toFixed(3)},${stnLon.toFixed(3)}`;
-
-            const d = calculateDistance(userLat, userLon, stnLat, stnLon);
-            const b = calculateBearing(userLat, userLon, stnLat, stnLon);
-
-            let stn = stationsMap[stnId];
-            if (!stn) {
-              stn = {
-                id: stnId,
-                name: props.STN_NAM || props.stn_nam || `ECCC Station ${stnId}`,
-                quadrant: getCompassDirection(b),
-                lat: stnLat,
-                lon: stnLon,
-                dist_km: d,
-                bearing: b,
-                temp: null,
-                humidity: null,
-                pressure: null,
-                windSpeed: null,
-                windDir: null,
-                time: null
-              };
-              stationsMap[stnId] = stn;
-            }
+            const stnId = String(props['clim_id-value'] || props.IDENTIFIER || `${stnLat.toFixed(3)},${stnLon.toFixed(3)}`);
+            const obsTime = props.obs_date_tm || props.processed_date_tm;
 
             if (props.air_temp !== null && props.air_temp !== undefined) {
-              stn.temp = props.air_temp;
-              stn.humidity = props.rel_hum;
-              stn.pressure = props.stn_pres;
-              stn.windSpeed = props.avg_wnd_spd_10m_pst1mt || props.avg_wnd_spd_10m_pst1hr;
-              stn.windDir = props.avg_wnd_dir_10m_pst1mt || props.avg_wnd_dir_10m_pst1hr;
-              stn.time = props.obs_date_tm || props.processed_date_tm;
+              const d = calculateDistance(userLat, userLon, stnLat, stnLon);
+              const b = calculateBearing(userLat, userLon, stnLat, stnLon);
+              const known = KNOWN_STATIONS[stnId];
+
+              // If new station or newer observation timestamp for this station, update
+              if (!stationsMap[stnId] || (obsTime && obsTime > stationsMap[stnId].time)) {
+                stationsMap[stnId] = {
+                  id: stnId,
+                  name: known ? known.name : (props.STN_NAM || props.stn_nam || `Station ${stnId}`),
+                  quadrant: known ? known.quadrant : getCompassDirection(b),
+                  lat: stnLat,
+                  lon: stnLon,
+                  dist_km: d,
+                  bearing: b,
+                  temp: props.air_temp,
+                  humidity: props.rel_hum,
+                  pressure: props.stn_pres,
+                  windSpeed: props.avg_wnd_spd_10m_pst1mt || props.avg_wnd_spd_10m_pst1hr,
+                  windDir: props.avg_wnd_dir_10m_pst1mt || props.avg_wnd_dir_10m_pst1hr,
+                  time: obsTime
+                };
+              }
             }
           }
         });
       }
 
-      const allStations = Object.values(stationsMap);
-      const activeStations = allStations.filter(s => s.temp !== null).sort((a, b) => a.dist_km - b.dist_km);
-      const renderList = activeStations.length > 0 ? activeStations : allStations.slice(0, 4);
+      const activeStations = Object.values(stationsMap).sort((a, b) => a.dist_km - b.dist_km);
 
-      let totalWeight = 0;
-      let weightedTempSum = 0;
-      let weightedHumSum = 0;
+      if (activeStations.length > 0) {
+        // IDW Calculation: Weight = 1 / d^2
+        let totalWeight = 0;
+        let weightedTempSum = 0;
+        let weightedHumSum = 0;
 
-      activeStations.forEach(s => {
-        const weight = 1.0 / Math.pow(Math.max(1, s.dist_km), 2);
-        totalWeight += weight;
-        weightedTempSum += s.temp * weight;
-        weightedHumSum += (s.humidity || 50) * weight;
-        s.weightPercent = 0;
-      });
+        activeStations.forEach(s => {
+          const weight = 1.0 / Math.pow(Math.max(1, s.dist_km), 2);
+          totalWeight += weight;
+          weightedTempSum += s.temp * weight;
+          weightedHumSum += (s.humidity || 50) * weight;
+        });
 
-      if (totalWeight > 0) {
         activeStations.forEach(s => {
           const w = 1.0 / Math.pow(Math.max(1, s.dist_km), 2);
           s.weightPercent = Math.round((w / totalWeight) * 100);
@@ -437,25 +383,53 @@
 
         els.triTemp.textContent = `${idwTemp}°C`;
         els.triHum.textContent = `${idwHum}% hum`;
+
+        analyzeRegionalDynamics(activeStations, userLat, userLon);
+        renderMeshGrid(activeStations.slice(0, 4));
+      } else {
+        // Fallback gracefully to model estimate if station feed is quiet
+        fallbackModelMesh(userLat, userLon, modelTemp, modelHum);
       }
 
-      analyzeRegionalDynamics(activeStations, userLat, userLon);
-      renderMeshGrid(renderList);
-
     } catch (err) {
-      console.warn('Regional mesh notice:', err);
-      els.patternInsightText.textContent = 'Regional station mesh active. Using ECCC HRDPS high-resolution model grid.';
-      els.meshPatternBadge.textContent = 'Model Grid Mode';
-      els.meshPatternBadge.className = 'mesh-status-pill info';
+      console.warn('Realtime SWOB mesh notice:', err);
+      fallbackModelMesh(userLat, userLon, modelTemp, modelHum);
     }
+  }
+
+  function fallbackModelMesh(userLat, userLon, modelTemp, modelHum) {
+    const fallbackList = Object.keys(KNOWN_STATIONS).slice(0, 4).map(k => {
+      const s = KNOWN_STATIONS[k];
+      const d = calculateDistance(userLat, userLon, 51.05, -114.1);
+      return {
+        id: k,
+        name: s.name,
+        quadrant: s.quadrant,
+        dist_km: d,
+        bearing: 0,
+        temp: modelTemp,
+        humidity: modelHum,
+        pressure: 890,
+        weightPercent: 25
+      };
+    });
+
+    els.triTemp.textContent = `${Math.round(modelTemp)}°C`;
+    els.triHum.textContent = `${Math.round(modelHum)}% hum`;
+    els.triGradient.textContent = 'Synchronized';
+    els.triPressGradient.textContent = 'Stable Field';
+    els.meshPatternBadge.textContent = 'HRDPS Model Active';
+    els.meshPatternBadge.className = 'mesh-status-pill';
+    els.patternInsightText.textContent = 'HRDPS high-resolution model providing physical assimilation for Canyon Meadows.';
+    renderMeshGrid(fallbackList);
   }
 
   function analyzeRegionalDynamics(stations, userLat, userLon) {
     if (!stations || stations.length < 2) {
-      els.triGradient.textContent = 'Stable';
-      els.triPressGradient.textContent = 'Uniform field';
+      els.triGradient.textContent = 'Balanced';
+      els.triPressGradient.textContent = 'Uniform';
       els.meshPatternBadge.textContent = 'Uniform Flow';
-      els.patternInsightText.textContent = 'Regional observations show consistent conditions across Calgary quadrants.';
+      els.patternInsightText.textContent = 'Regional observations indicate consistent temperatures across Calgary.';
       return;
     }
 
@@ -478,26 +452,26 @@
       const minP = Math.min(...pressStations.map(s => s.pressure));
       const maxP = Math.max(...pressStations.map(s => s.pressure));
       const dP = (maxP - minP).toFixed(1);
-      pressNote = `Δ ${dP} hPa across city`;
+      pressNote = `Δ ${dP} hPa`;
     }
     els.triPressGradient.textContent = pressNote;
 
-    if (deltaTemp < -3.0) {
+    if (deltaTemp < -2.0) {
       els.triGradient.textContent = `${deltaTemp.toFixed(1)}°C (Cooler West)`;
-      els.meshPatternBadge.textContent = 'Foothills Front Active';
+      els.meshPatternBadge.textContent = 'Mountain Air Outflow';
       els.meshPatternBadge.className = 'mesh-status-pill warning';
-      els.patternInsightText.textContent = `Cool air pool detected over western foothills (${westStations[0].name}: ${westStations[0].temp}°C vs YYC: ${eastStations[0].temp}°C). Cold mountain outflow tracking eastward toward Canyon Meadows.`;
-    } else if (deltaTemp > 2.5) {
+      els.patternInsightText.textContent = `Cool air drainage detected over foothills (${westStations[0].name}: ${westStations[0].temp.toFixed(1)}°C vs YYC: ${eastStations[0].temp.toFixed(1)}°C). Mountain outflow tracking towards South Calgary.`;
+    } else if (deltaTemp > 2.0) {
       els.triGradient.textContent = `+${deltaTemp.toFixed(1)}°C (Warmer West)`;
       els.meshPatternBadge.textContent = 'Westerly Chinook Flow';
       els.meshPatternBadge.className = 'mesh-status-pill';
-      els.patternInsightText.textContent = `Foothills stations indicate warm downslope westerly flow (+${deltaTemp.toFixed(1)}°C gradient). Southwest winds bringing warmer air into South Calgary.`;
+      els.patternInsightText.textContent = `Foothills stations show warm downslope westerly flow (+${deltaTemp.toFixed(1)}°C gradient). Southwest winds active.`;
     } else {
       const sign = deltaTemp >= 0 ? '+' : '';
       els.triGradient.textContent = `${sign}${deltaTemp.toFixed(1)}°C (Balanced)`;
       els.meshPatternBadge.textContent = 'Stable Regional Field';
       els.meshPatternBadge.className = 'mesh-status-pill';
-      els.patternInsightText.textContent = `Multi-station triangulation shows consistent air mass across Calgary quadrants (${stations.length} active ECCC stations synchronized).`;
+      els.patternInsightText.textContent = `Multi-station triangulation shows consistent real-time temperatures across Calgary (${stations.length} active ECCC stations synchronized).`;
     }
   }
 
@@ -512,12 +486,11 @@
       const tempDisplay = s.temp !== null ? `${s.temp.toFixed(1)}°` : '--°';
       const humDisplay = s.humidity !== null ? `${Math.round(s.humidity)}%` : '--%';
       const weightDisplay = s.weightPercent ? `${s.weightPercent}% wt` : '';
-      const compassDir = getCompassDirection(s.bearing);
 
       html += `
         <div class="station-node-card">
           <div class="stn-node-top">
-            <span class="stn-quadrant-badge">${s.quadrant || compassDir}</span>
+            <span class="stn-quadrant-badge">${s.quadrant}</span>
             <span class="stn-node-name" title="${s.name}">${s.name}</span>
             <span class="stn-node-dist">${s.dist_km.toFixed(1)} km</span>
           </div>
@@ -635,7 +608,7 @@
 
     els.lastUpdatedText.textContent = `Last updated: ${formatUpdateTime(updateTime || Date.now())}`;
 
-    // Query multi-station mesh
+    // Query multi-station mesh with current model readings
     fetchRegionalStationMesh(state.lat, state.lon, current.temperature_2m, current.relative_humidity_2m);
   }
 
