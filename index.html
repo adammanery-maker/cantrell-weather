@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="Personal high-resolution weather forecast for 723 Cantrell Drive SW, Canyon Meadows, Calgary AB using ECCC GEM/HRDPS models.">
+  <meta name="theme-color" content="#090e17">
+  
+  <!-- PWA & Apple Web App Meta -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Cantrell Wx">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+
+  <title>Cantrell Weather — Canyon Meadows, Calgary</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Header -->
+    <header class="site-header">
+      <div class="header-titles">
+        <div class="brand-row">
+          <h1 class="app-title">Cantrell Weather</h1>
+          <span class="badge live-badge" id="live-indicator">LIVE</span>
+        </div>
+        <p class="location-subtitle">
+          <svg class="icon-geo" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2a8 8 0 0 0-8 8c0 5.25 8 12 8 12s8-6.75 8-12a8 8 0 0 0-8-8z"></path>
+            <circle cx="12" cy="10" r="3"></circle>
+          </svg>
+          Canyon Meadows, Calgary
+        </p>
+      </div>
+
+      <button id="refresh-btn" class="refresh-button" title="Refresh weather data" aria-label="Refresh weather data">
+        <svg class="refresh-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
+        </svg>
+      </button>
+    </header>
+
+    <!-- Error / Status Notice (hidden by default) -->
+    <div id="status-banner" class="status-banner hidden" role="alert">
+      <div class="status-content">
+        <svg class="alert-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="8" x2="12" y2="12"></line>
+          <line x1="12" y1="16" x2="12.01" y2="16"></line>
+        </svg>
+        <span id="status-message">Showing cached forecast. Network unavailable.</span>
+      </div>
+      <button id="retry-btn" class="retry-btn">Retry</button>
+    </div>
+
+    <!-- Main Content Area -->
+    <main id="weather-content" class="weather-content">
+      
+      <!-- Current Conditions Card -->
+      <section class="card current-card" id="current-section" aria-labelledby="current-heading">
+        <div class="current-header">
+          <span class="section-label" id="current-heading">Current Conditions</span>
+          <span class="observation-meta" id="model-badge">HRDPS 2.5km High-Res</span>
+        </div>
+
+        <div class="hero-temp-row">
+          <div class="temp-group">
+            <span class="main-temperature" id="current-temp">--°</span>
+            <div class="temp-sub">
+              <span class="feels-like" id="current-feels">Feels like --°</span>
+              <div class="high-low-pill" id="today-high-low">
+                <span class="hl-item hl-high"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="18 15 12 9 6 15"></polyline></svg> <span id="current-high">--°</span></span>
+                <span class="hl-item hl-low"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg> <span id="current-low">--°</span></span>
+              </div>
+            </div>
+          </div>
+          <div class="condition-hero">
+            <div class="icon-container" id="current-icon-container">
+              <!-- SVG inserted dynamically -->
+            </div>
+            <span class="condition-text" id="current-condition">Loading...</span>
+          </div>
+        </div>
+
+        <!-- Metric Grid -->
+        <div class="metric-grid">
+          <div class="metric-item">
+            <div class="metric-icon">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M17.7 7.7a2.5 2.5 0 1 1 3.5 3.5L12 21 2.8 11.2a2.5 2.5 0 1 1 3.5-3.5L12 13.5l5.7-5.8z"/>
+                <path d="M12 3v10"/>
+              </svg>
+            </div>
+            <div class="metric-data">
+              <span class="metric-label">Wind</span>
+              <span class="metric-value" id="current-wind">-- km/h</span>
+              <span class="metric-sub" id="current-direction">--</span>
+            </div>
+          </div>
+
+          <div class="metric-item">
+            <div class="metric-icon">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/>
+              </svg>
+            </div>
+            <div class="metric-data">
+              <span class="metric-label">Gusts</span>
+              <span class="metric-value" id="current-gusts">-- km/h</span>
+              <span class="metric-sub" id="gust-level">Moderate</span>
+            </div>
+          </div>
+
+          <div class="metric-item">
+            <div class="metric-icon">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
+              </svg>
+            </div>
+            <div class="metric-data">
+              <span class="metric-label">Humidity</span>
+              <span class="metric-value" id="current-humidity">--%</span>
+              <span class="metric-sub" id="dew-or-comfort">Comfortable</span>
+            </div>
+          </div>
+
+          <div class="metric-item">
+            <div class="metric-icon">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M20 16.58A5 5 0 0 0 18 7h-1.26A8 8 0 1 0 4 15.25"/>
+                <line x1="8" y1="19" x2="8" y2="21"/>
+                <line x1="12" y1="19" x2="12" y2="21"/>
+                <line x1="16" y1="19" x2="16" y2="21"/>
+              </svg>
+            </div>
+            <div class="metric-data">
+              <span class="metric-label">Precipitation</span>
+              <span class="metric-value" id="current-precip">0.0 mm</span>
+              <span class="metric-sub" id="precip-desc">None active</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Hourly Forecast (Next 24 Hours) -->
+      <section class="card hourly-section" aria-labelledby="hourly-heading">
+        <div class="section-title-row">
+          <h2 class="section-heading" id="hourly-heading">Next 24 Hours</h2>
+          <span class="section-hint">Scroll for timeline</span>
+        </div>
+        <div class="hourly-scroll-container" id="hourly-container" tabindex="0" role="region" aria-label="Hourly weather timeline">
+          <!-- Dynamic Hourly Items -->
+          <div class="hourly-skeleton-placeholder">Loading hourly forecast...</div>
+        </div>
+      </section>
+
+      <!-- 7-Day Daily Forecast -->
+      <section class="card daily-section" aria-labelledby="daily-heading">
+        <div class="section-title-row">
+          <h2 class="section-heading" id="daily-heading">7-Day Outlook</h2>
+          <span class="section-hint">High / Low Range</span>
+        </div>
+        <div class="daily-list" id="daily-container">
+          <!-- Dynamic Daily Rows -->
+          <div class="daily-skeleton-placeholder">Loading 7-day outlook...</div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Footer & Transparency -->
+    <footer class="site-footer">
+      <div class="footer-meta">
+        <p class="model-info">
+          <strong>Location:</strong> 723 Cantrell Dr SW (50.9426°N, 114.0731°W)<br>
+          <strong>Model:</strong> ECCC GEM / HRDPS 2.5km High-Resolution Forecast
+        </p>
+        <p class="last-updated" id="last-updated-text">Last updated: Checking...</p>
+      </div>
+
+      <div class="attribution">
+        <p>Weather data: <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> (CC BY 4.0). GEM model data from <a href="https://weather.gc.ca/" target="_blank" rel="noopener noreferrer">Environment and Climate Change Canada (ECCC)</a> / CMC.</p>
+      </div>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(err => {
+          console.log('ServiceWorker registration optional:', err);
+        });
+      });
+    }
+  </script>
+</body>
+</html>
